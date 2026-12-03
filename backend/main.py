@@ -76,6 +76,101 @@ def create_access_token(user):
 
 Base.metadata.create_all(bind=engine)
 
+DEMO_SHAHEEN_BAGH_DOCTORS = [
+    {
+        "name": "Dr. Tariq Anwar",
+        "email": "tariq.anwar@medilink.com",
+        "phone": "9811001101",
+        "specialization": "Orthopedic",
+        "experience": 14,
+        "hospital": "Apollo Spectra Clinic",
+        "location": "Shaheen Bagh, South Delhi",
+        "availability": "Mon-Sat 10AM-4PM",
+        "rating": 4.9,
+    },
+    {
+        "name": "Dr. Farhana Siddiqui",
+        "email": "farhana.siddiqui@medilink.com",
+        "phone": "9811001102",
+        "specialization": "Dermatologist",
+        "experience": 10,
+        "hospital": "Noor Skin & Laser Centre",
+        "location": "Shaheen Bagh, South Delhi",
+        "availability": "Mon-Sat 10AM-4PM",
+        "rating": 4.8,
+    },
+    {
+        "name": "Dr. Sameer Khan",
+        "email": "sameer.khan@medilink.com",
+        "phone": "9811001103",
+        "specialization": "Cardiologist",
+        "experience": 16,
+        "hospital": "Holy Family Hospital",
+        "location": "Okhla / Shaheen Bagh, Delhi",
+        "availability": "Mon-Sat 10AM-4PM",
+        "rating": 4.9,
+    },
+    {
+        "name": "Dr. Sana Fatima",
+        "email": "sana.fatima@medilink.com",
+        "phone": "9811001104",
+        "specialization": "General Physician",
+        "experience": 9,
+        "hospital": "Al-Shifa Polyclinic",
+        "location": "Shaheen Bagh, Jamia Nagar, Delhi",
+        "availability": "Mon-Sat 10AM-4PM",
+        "rating": 4.8,
+    },
+    {
+        "name": "Dr. Danish Ahmad",
+        "email": "danish.ahmad@medilink.com",
+        "phone": "9811001105",
+        "specialization": "Neurologist",
+        "experience": 11,
+        "hospital": "Okhla Neuro & Spine Care",
+        "location": "Shaheen Bagh, South Delhi",
+        "availability": "Mon-Sat 10AM-4PM",
+        "rating": 4.8,
+    },
+    {
+        "name": "Dr. Anjali Gupta",
+        "email": "anjali.gupta@medilink.com",
+        "phone": "9811001106",
+        "specialization": "General Physician",
+        "experience": 8,
+        "hospital": "Kalindi Health Centre",
+        "location": "Shaheen Bagh, Delhi NCR",
+        "availability": "Mon-Sat 10AM-4PM",
+        "rating": 4.7,
+    },
+]
+
+
+def seed_demo_doctors():
+    """Populate initial Shaheen Bagh, Delhi demo doctors if missing."""
+    db = SessionLocal()
+    try:
+        existing_emails = {
+            row[0].lower()
+            for row in db.query(models.Doctor.email).all()
+            if row[0]
+        }
+        added = 0
+        for doc_data in DEMO_SHAHEEN_BAGH_DOCTORS:
+            if doc_data["email"].lower() not in existing_emails:
+                db.add(models.Doctor(**doc_data, is_active=True))
+                added += 1
+        if added:
+            db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
+
+seed_demo_doctors()
+
 
 app = FastAPI()
 
@@ -491,22 +586,36 @@ def get_doctor_profile(
 
 
 
+SPECIALTY_ALIASES = {
+    "cardiology": "Cardiologist",
+    "dermatology": "Dermatologist",
+    "neurology": "Neurologist",
+    "orthopedics": "Orthopedic",
+}
+
+
 @app.get("/recommend-doctors")
 def recommend_doctors(
-    specialization: str,
+    specialization: str = "",
     location: str = None,
     db: Session = Depends(get_db)
 ):
 
     query = db.query(models.Doctor).filter(
-        models.Doctor.specialization.ilike(f"%{specialization}%"),
         models.Doctor.is_active == True
     )
 
-    # Filter by location if provided
-    if location:
+    spec_clean = specialization.strip()
+    if spec_clean:
+        normalized_spec = SPECIALTY_ALIASES.get(spec_clean.lower(), spec_clean)
         query = query.filter(
-            models.Doctor.location.ilike(f"%{location}%")
+            models.Doctor.specialization.ilike(f"%{normalized_spec}%")
+        )
+
+    # Filter by location if provided
+    if location and location.strip():
+        query = query.filter(
+            models.Doctor.location.ilike(f"%{location.strip()}%")
         )
 
     doctors = query.all()
